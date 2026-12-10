@@ -209,8 +209,8 @@ function App() {
         { val: '0', lbl: t.deck.mod1NonInvasive },
       ],
       mediaType: 'video' as const,
-      mediaSrc: '/suguard-wrist.mp4',
-      fallbackImg: '/hardwear.jpeg',
+      mediaSrc: '/suguard-sensor-scan.mp4',
+      fallbackImg: '/suguard-sensor-scan.jpg',
       caption: t.deck.mod1Caption,
     },
     {
@@ -236,13 +236,13 @@ function App() {
       subtitle: t.deck.mod3Sub,
       desc: t.ecosystem.hardwareDesc,
       metrics: [
-        { val: t.deck.mod3ValWeight, lbl: t.deck.mod3Weight },
+        { val: 'ESP32-C3', lbl: t.deck.mod3Chip },
         { val: t.deck.mod3ValBattery, lbl: t.deck.mod3Battery },
-        { val: 'BLE 5.3', lbl: t.deck.mod3Mcu },
+        { val: 'Wi-Fi', lbl: t.deck.mod3Radio },
       ],
       mediaType: 'video' as const,
-      mediaSrc: '/suguard-studio.mp4',
-      fallbackImg: '/hardwear.jpeg',
+      mediaSrc: '/suguard-case-360.mp4',
+      fallbackImg: '/suguard-case-360.jpg',
       caption: t.deck.mod3Caption,
     },
     {
@@ -656,7 +656,7 @@ function App() {
           <div className="hero-studio-video-stage hero-gsap-fade">
             <div className="studio-video-wrapper">
               <video
-                src="/suguard-studio.mp4"
+                src="/suguard-case-360.mp4"
                 autoPlay
                 loop
                 muted
@@ -724,7 +724,7 @@ function App() {
             <video
               ref={wristVideoRef}
               key={activeCinemaTab}
-              src={activeCinemaTab === 'wrist' ? '/suguard-wrist.mp4' : '/suguard-studio.mp4'}
+              src={activeCinemaTab === 'wrist' ? '/suguard-sensor-scan.mp4' : '/suguard-case-360.mp4'}
               autoPlay
               loop
               muted
@@ -1086,7 +1086,7 @@ function App() {
               <h2 className="order-title">{t.order.kitTitle}</h2>
               <p className="order-sub">{t.order.kitSub}</p>
               <img
-                src="/hardwear.jpeg"
+                src="/suguard-case-wrist.jpg"
                 alt="SuGuard Kit"
                 className="order-hardware-img"
               />

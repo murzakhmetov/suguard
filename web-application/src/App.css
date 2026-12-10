@@ -1734,6 +1734,13 @@
 }
 
 @media (max-width: 768px) {
+  /* Phones: the bullet list repeats the description; drop it to leave room for the model. */
+  .editorial-pins-list {
+    display: none;
+  }
+}
+
+@media (max-width: 768px) {
   .whoop-container {
     padding: 0 16px;
   }
