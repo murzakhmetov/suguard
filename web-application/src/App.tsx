@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import './App.css';
@@ -129,6 +129,31 @@ const GsapButton = ({
   );
 };
 
+/**
+ * True once the element comes within one screen of the viewport, and from then on. Videos
+ * below the fold get their src only then: autoplay overrides preload="none", and at page load
+ * their downloads would share the network with the hero video and the 3D model. While `hold`
+ * is set (a reader waits for the 3D model), the answer waits too: a jump to the 3D section
+ * scrolls past the cinema video, which would otherwise start downloading with the model.
+ */
+function useNearViewport(ref: RefObject<Element | null>, hold = false): boolean {
+  const [near, setNear] = useState(() => typeof IntersectionObserver !== 'function');
+  const [inRange, setInRange] = useState(false);
+  // Latched during render, so that it takes effect in the same render as `hold` dropping.
+  if (inRange && !hold && !near) setNear(true);
+  useEffect(() => {
+    const el = ref.current;
+    if (near || !el) return;
+    const observer = new IntersectionObserver(
+      (entries) => setInRange(entries[entries.length - 1].isIntersecting),
+      { rootMargin: '100% 0px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [ref, near]);
+  return near;
+}
+
 function App() {
   const [lang, setLang] = useState<Language>(() => {
     const saved = typeof window !== 'undefined' ? (localStorage.getItem('suguard_lang') as Language) : 'ru';
@@ -176,6 +201,11 @@ function App() {
   const cinemaWrapRef = useRef<HTMLDivElement>(null);
   const cinemaCardRef = useRef<HTMLDivElement>(null);
   const wristVideoRef = useRef<HTMLVideoElement>(null);
+  // The hero video loads at once; these two wait until they are close (posters meanwhile),
+  // and while a reader waits for the 3D model, so that it gets the network to itself.
+  const [modelAwaited, setModelAwaited] = useState(false);
+  const cinemaVideoNear = useNearViewport(cinemaCardRef, modelAwaited);
+  const deckVideoNear = useNearViewport(featureMediaRef, modelAwaited);
 
   const handleWristTimeUpdate = () => {
     if (!wristVideoRef.current) return;
@@ -724,7 +754,14 @@ function App() {
             <video
               ref={wristVideoRef}
               key={activeCinemaTab}
-              src={activeCinemaTab === 'wrist' ? '/suguard-sensor-scan.mp4' : '/suguard-case-360.mp4'}
+              src={
+                cinemaVideoNear
+                  ? activeCinemaTab === 'wrist'
+                    ? '/suguard-sensor-scan.mp4'
+                    : '/suguard-case-360.mp4'
+                  : undefined
+              }
+              poster={activeCinemaTab === 'wrist' ? '/suguard-sensor-scan.jpg' : '/suguard-case-360.jpg'}
               autoPlay
               loop
               muted
@@ -786,7 +823,7 @@ function App() {
         </div>
       </section>
 
-      <Bracelet3DShowcase lang={lang} />
+      <Bracelet3DShowcase lang={lang} onWaitingChange={setModelAwaited} />
 
       <section ref={deckScrollSectionRef} className="deck-scrolly-section" id="ecosystem">
         <div className="deck-scrolly-sticky">
@@ -870,7 +907,7 @@ function App() {
                   {ecosystemModules[activeFeature].mediaType === 'video' ? (
                     <video
                       key={ecosystemModules[activeFeature].mediaSrc}
-                      src={ecosystemModules[activeFeature].mediaSrc}
+                      src={deckVideoNear ? ecosystemModules[activeFeature].mediaSrc : undefined}
                       poster={ecosystemModules[activeFeature].fallbackImg}
                       autoPlay
                       loop

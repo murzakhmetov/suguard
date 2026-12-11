@@ -1413,6 +1413,84 @@
   cursor: grabbing;
 }
 
+.suguard-3d-canvas-full:not([data-model='ready']) {
+  cursor: default;
+}
+
+.suguard-3d-canvas-full:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.7);
+  outline-offset: -6px;
+}
+
+/* A still of the model at stage 0 (public/suguard-3d-poster-*.webp, rendered by the page with
+   reduced motion), under the canvas at the place where the camera draws the model (see
+   updateCameraOffset in Bracelet3DShowcase.tsx). --poster-left/top/width/height give the still's
+   box relative to the camera target in units of --poster-scale; they are measured when the
+   stills are rendered and change only with the model or the camera. */
+.suguard-3d-poster {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+  /* Wide layout: the target is at 29% x 50% of the canvas and sizes follow its height. */
+  --poster-target-x: 29%;
+  --poster-target-y: 50%;
+  --poster-scale: 100vh; /* the height of .suguard-3d-sticky */
+  --poster-left: -0.2807;
+  --poster-top: -0.3228;
+  --poster-width: 0.5744;
+  --poster-height: 0.5783;
+}
+
+/* The same query as NARROW_QUERY in Bracelet3DShowcase.tsx. */
+@media (max-width: 1024px) {
+  .suguard-3d-poster {
+    /* Narrow layout: the target is at 50% x 30%, and the camera pulls back on portrait screens,
+       so sizes follow min(height, width / 0.75). */
+    --poster-target-x: 50%;
+    --poster-target-y: 30%;
+    --poster-scale: min(100vh, 133.333vw);
+    --poster-left: -0.2885;
+    --poster-top: -0.3254;
+    --poster-width: 0.5859;
+    --poster-height: 0.5859;
+  }
+}
+
+/* vw includes a classic scrollbar and the canvas does not: measure the canvas box itself. */
+@supports (container-type: size) {
+  .suguard-3d-poster {
+    container-type: size;
+    --poster-scale: 100cqh;
+  }
+
+  @media (max-width: 1024px) {
+    .suguard-3d-poster {
+      --poster-scale: min(100cqh, 133.333cqw);
+    }
+  }
+}
+
+.suguard-3d-poster img {
+  position: absolute;
+  left: calc(var(--poster-target-x) + var(--poster-left) * var(--poster-scale));
+  top: calc(var(--poster-target-y) + var(--poster-top) * var(--poster-scale));
+  width: calc(var(--poster-width) * var(--poster-scale));
+  height: calc(var(--poster-height) * var(--poster-scale));
+  max-width: none;
+}
+
+/* The canvas fades in over it with `ease` (0.6 s); an ease-in fade keeps the picture from
+   dimming halfway, then the still is hidden. It stays for 'error' and 'unsupported'. */
+.suguard-3d-poster.is-ready {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.6s cubic-bezier(0.7, 0, 0.84, 0),
+    visibility 0s linear 0.6s;
+}
+
 .suguard-3d-topbar {
   position: relative;
   z-index: 4;
@@ -1501,13 +1579,21 @@
   justify-content: flex-end;
   align-items: center;
   flex: 1;
+  /* It may shrink below its text, so that the bottom bar stays inside the sticky viewport;
+     the text column is no taller than the wrap, and its description gives way. */
+  min-height: 0;
   pointer-events: none;
 }
 
+/* When the text does not fit the wrap, only the description shrinks (see below), so the text
+   never runs up over the section heading and the stage buttons. */
 .suguard-editorial-content {
   max-width: 460px;
   width: 100%;
+  max-height: 100%;
   position: relative;
+  display: flex;
+  flex-direction: column;
 }
 
 .editorial-index-row {
@@ -1555,11 +1641,18 @@
   margin-bottom: 14px;
 }
 
+/* The one item of the text column that shrinks. Where it is cut, its last 14px fade out; while
+   it fits, they are empty padding (14px + 8px margin keep the 22px gap below). */
 .editorial-description {
   font-size: 14px;
   line-height: 1.7;
   color: rgba(255, 255, 255, 0.6);
-  margin-bottom: 22px;
+  min-height: 0;
+  overflow: hidden;
+  padding-bottom: 14px;
+  margin-bottom: 8px;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent);
 }
 
 .editorial-pins-list {
@@ -1632,13 +1725,17 @@
   max-width: 1240px;
   margin: 0 auto;
   padding: 0 32px 24px;
-  display: flex;
+  display: grid;
+  grid-template-columns: auto 1fr auto auto auto;
+  grid-template-areas: 'xray . left hint right';
   align-items: center;
-  justify-content: space-between;
+  column-gap: 10px;
   pointer-events: none;
 }
 
 .suguard-xray-pill {
+  grid-area: xray;
+  justify-self: start;
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
@@ -1670,10 +1767,150 @@
 }
 
 .suguard-drag-hint {
+  grid-area: hint;
   font-size: 12px;
   font-weight: 500;
   color: rgba(255, 255, 255, 0.4);
   letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+/* Rotate buttons beside the drag hint: the same steps as the arrow keys, without dragging. */
+.suguard-rotate-btn {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.75);
+  cursor: pointer;
+  transition: all 0.25s ease;
+}
+
+.suguard-rotate-btn.is-left {
+  grid-area: left;
+}
+
+.suguard-rotate-btn.is-right {
+  grid-area: right;
+}
+
+.suguard-rotate-btn:hover {
+  border-color: var(--accent);
+  color: #ffffff;
+  background: rgba(0, 241, 159, 0.15);
+}
+
+.suguard-rotate-btn svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.suguard-xray-pill:focus-visible,
+.suguard-rotate-btn:focus-visible,
+.suguard-retry-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Until the model is ready the controls keep their place (the text above is bottom-aligned)
+   but are hidden, which also takes them out of the tab order. */
+.suguard-3d-bottombar:not(.is-ready) :is(.suguard-xray-pill, .suguard-rotate-btn, .suguard-drag-hint) {
+  visibility: hidden;
+}
+
+/* Loading, error and no-WebGL status, laid over the bar so that it never changes its height. */
+.suguard-3d-status {
+  position: absolute;
+  inset: 0 32px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.suguard-3d-status-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.6);
+  text-align: right;
+}
+
+.suguard-3d-status-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent);
+  animation: suguard-status-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes suguard-status-pulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .suguard-3d-status-dot {
+    animation: none;
+  }
+}
+
+.suguard-retry-btn {
+  pointer-events: auto;
+  flex: none;
+  min-height: 26px;
+  padding: 3px 14px;
+  border-radius: 999px;
+  background: rgba(0, 241, 159, 0.1);
+  border: 1px solid var(--accent);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.25s ease;
+}
+
+.suguard-retry-btn:hover {
+  background: rgba(0, 241, 159, 0.22);
+}
+
+/* Phones: the hint gets a row of its own under the x-ray pill and the rotate buttons. */
+@media (max-width: 640px) {
+  .suguard-3d-bottombar {
+    grid-template-columns: auto 1fr auto auto;
+    grid-template-areas:
+      'xray . left right'
+      'hint hint hint hint';
+    row-gap: 8px;
+  }
+
+  .suguard-drag-hint {
+    justify-self: end;
+  }
+
+  /* In the hint's row; longer text grows upwards over the hidden controls. */
+  .suguard-3d-status {
+    top: auto;
+  }
 }
 
 @media (max-width: 1180px) {
@@ -1737,6 +1974,74 @@
   /* Phones: the bullet list repeats the description; drop it to leave room for the model. */
   .editorial-pins-list {
     display: none;
+  }
+}
+
+/* Short screens (laptops, small phones): the 3D section is one screen high, so its text gives
+   way to keep the bottom bar (x-ray, rotate buttons, loading status, Retry) on screen. */
+@media (min-width: 1181px) and (max-height: 820px) {
+  .editorial-pins-list {
+    display: none;
+  }
+}
+
+@media (min-width: 1181px) and (max-height: 680px) {
+  .editorial-title {
+    font-size: clamp(26px, 5.2vh, 44px);
+  }
+
+  .editorial-description {
+    line-height: 1.55;
+    margin-bottom: 2px; /* + 14px padding */
+  }
+}
+
+@media (max-width: 1180px) and (max-height: 760px) {
+  .editorial-pins-list {
+    display: none;
+  }
+
+  /* Three lines and an ellipsis. The clamp is on the inner text: a clamped box draws the start
+     of the next line in its bottom padding, and the description's padding must stay empty. */
+  .editorial-description-text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+  }
+}
+
+/* The metrics leave the layout but stay available to screen readers (as in the block below). */
+@media (max-width: 768px) and (max-height: 700px) {
+  .editorial-metrics-row {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    border: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* Landscape phones and very short windows: only the stage number, title and subtitle stay on
+   screen. The section heading, the description and the metrics leave the layout but stay
+   available to screen readers. */
+@media (max-height: 500px) {
+  .suguard-3d-brand-head,
+  .editorial-description,
+  .editorial-metrics-row {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    border: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 

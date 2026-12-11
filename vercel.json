@@ -2,5 +2,16 @@
   "buildCommand": "cd web-application && npm install && npm run build",
   "outputDirectory": "web-application/dist",
   "installCommand": "cd web-application && npm install",
-  "framework": "vite"
+  "framework": "vite",
+  "headers": [
+    {
+      "source": "/assets/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    }
+  ]
 }

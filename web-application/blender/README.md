@@ -1,0 +1,111 @@
+# SuGuard bracelet — Blender model
+
+The 3D model in the "3D engineering" section of the landing page
+(`src/assets/models/suguard-bracelet.glb`, imported by `src/Bracelet3DShowcase.tsx` with
+`?url`, so Vite serves it under a content-hashed name) is built by the Python scripts in this
+folder. Nothing is modelled by hand: every part is generated from the measured dimensions of
+the hardware and the reference photos, so the model can be rebuilt, adjusted and re-exported
+at any time.
+
+## Rebuild the model
+
+Requirements: Python 3.13 with Blender as a module (`bpy`), and Node.js ≥ 20.9 for the web
+optimisation step.
+
+```bash
+python3.13 -m venv .venv
+.venv/bin/pip install bpy==5.3.1 numpy==2.5.5 pillow==13.0.0
+.venv/bin/python assemble.py      # -> out/suguard-bracelet.glb
+npm ci
+npm run optimize                  # -> out/suguard-bracelet.web.glb
+cp out/suguard-bracelet.web.glb ../src/assets/models/suguard-bracelet.glb
+```
+
+The first build takes about 70 s on a 4-core CPU, most of it the Cycles bake of the main
+board's ambient occlusion; later builds reuse the cached bake and take about 20 s. The glTF
+exporter prints `ERROR Draco is not available…` and `ERROR MeshOptimizer is not available…`:
+both are expected, the export is uncompressed and `npm run optimize` compresses it. So are
+its `WARNING: More than one shader node tex image…` lines: the packed roughness/metallic
+texture feeds two sockets of the same material.
+
+With a regular Blender 5.3 install instead of the module (the scripts need `numpy` and
+`pillow` in Blender's Python):
+
+```bash
+blender -b --factory-startup -P assemble.py
+```
+
+`npm run optimize` runs `optimize.mjs` ([glTF-Transform](https://gltf-transform.dev/)):
+deduplication, WebP textures capped to the sizes the page needs, and meshopt compression
+with quantised vertices. The page decodes it with three.js' `MeshoptDecoder`. The script
+prints every texture and an estimate of the GPU memory they take on the visitor's device
+(width × height × 4 × 4/3 with mipmaps): about 96 MB now, keep it under about 100 MB. Other
+paths: `npm run optimize -- in.glb out.glb`.
+
+To look at a single part while working on it, `.venv/bin/python run_part.py <part>
+iso,top,front 40` writes Cycles previews to `previews/`; `.venv/bin/python run_all.py iso,top
+1` renders the whole bracelet exploded. Cycles uses every CPU core; `SUGUARD_THREADS=<n>`
+limits it.
+
+## Caches
+
+`tex/` holds the generated textures. Most are repainted on every build; the slow ones are
+cached and checked against their inputs:
+
+* `pcb_top_ao.png`: the main board's ambient occlusion, baked against the board alone and
+  keyed by `pcb_top_ao.key` (a hash of the layout, `GEOM_VERSION`, `AO_VERSION` and the bake
+  settings in `parts/pcb.py`; bump `GEOM_VERSION` when component geometry changes).
+  `PCB_REBAKE=1` bakes it again, `PCB_NO_BAKE=1` skips a missing bake (the board then has no
+  contact shadows; for quick iterations only).
+* `cover_*` and `base_*`: the printed-surface textures (lid and bottom patterns, wall layer
+  lines), regenerated when their parameters, stored in `*_stamp.json`, change; bump
+  `TEX_VERSION` in `parts/cover.py` when their painting code changes.
+
+Delete `tex/` to start from scratch.
+
+## Fonts
+
+The labels in the textures are drawn only with the fonts in `fonts/`: Liberation Sans,
+DejaVu Sans Mono, and subsets of Inter and WenQuanYi Zen Hei. A missing font file stops the
+build with its path. Licences and the subsetting commands are in `fonts/README.md`.
+
+## Reproducibility
+
+With the pinned `bpy`, NumPy, Pillow and npm packages, the same sources give the same
+`out/suguard-bracelet.glb` byte for byte on a given machine, whether the ambient occlusion is
+baked or read from the cache, and `npm run optimize` then gives the same web model. Another
+CPU type can bake a slightly different ambient occlusion. To check:
+
+```bash
+rm -rf tex && .venv/bin/python assemble.py && cp out/suguard-bracelet.glb /tmp/a.glb
+rm -rf tex && .venv/bin/python assemble.py && cmp out/suguard-bracelet.glb /tmp/a.glb
+.venv/bin/python assemble.py && cmp out/suguard-bracelet.glb /tmp/a.glb   # cached bake
+```
+
+## Conventions
+
+* 1 Blender unit = 1 mm, Blender is Z-up. The page is Y-up: web (x, y, z) = Blender
+  (x, z, −y), see `common.t2b()`. Web +y points away from the wrist, web +z towards the side
+  face with the USB-C port, the strap runs along ±x.
+* Every module in `parts/` has a `build()` that returns an Empty named `part_<name>` placed
+  at the part's assembled position, with all of its meshes parented to it. `assemble.py`
+  joins each part into one mesh (one glTF primitive per material) and exports the six
+  pivots: `part_cover`, `part_base`, `part_strap`, `part_battery`, `part_pcb`,
+  `part_sensor`. The page reads each part's assembled position from its pivot and animates
+  the part around it.
+* The MAX30102 module is modelled optics up; the page flips it to face the sensor window.
+* Materials are Principled BSDF only, with textures generated by the scripts (into `tex/`)
+  so that they survive the glTF export; see `common.material()` and
+  `common.textured_material()`. Materials are exported single-sided unless they carry the
+  custom property `double_sided`.
+
+## Main dimensions (mm)
+
+| Part | Size | Assembled centre (web y, z) |
+|---|---|---|
+| Case | 42 × 42, corner radius 3, walls 2; cover from y −5.4 to 8.1 | 0, 0 |
+| Base plate | 42 × 42 × 1.5, sensor window 16 × 14.4 | −6.15, 0 |
+| Main board | 26.5 × 32 × 1.0 | −2.5, 3.0 |
+| MAX30102 module | 18 × 16 × 0.8 | −5.0, 0 |
+| Li-Po 502030 | 20 × 5 × 30 | 3.95, −0.5 |
+| Strap | 22 wide, 2.4 thick | −6.15, 0 |
